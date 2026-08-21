@@ -1,0 +1,403 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Compact Table Chips Styling */
+    .table-chip {
+        width: 110px;
+        height: 48px;
+        padding: 4px 6px !important;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border: 2px solid #e3decb !important;
+        border-radius: 8px;
+        background-color: #faf8f5;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        position: relative;
+    }
+    .table-chip:hover {
+        border-color: #c59b27 !important;
+        background-color: #fffdef !important;
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+    }
+    .table-chip-name {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: #1c1815;
+        line-height: 1.2;
+    }
+    .table-chip-seats {
+        font-size: 0.6rem;
+        color: #717171;
+        font-weight: 600;
+        text-transform: uppercase;
+        margin-top: 2px;
+        line-height: 1.2;
+    }
+    
+    /* Subtle Hover Delete Button for Individual Tables */
+    .table-delete-btn {
+        position: absolute;
+        top: 2px;
+        right: 2px;
+        width: 18px;
+        height: 18px;
+        background-color: #fee2e2;
+        color: #dc3545;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.65rem;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+        text-decoration: none;
+        z-index: 2;
+    }
+    .table-chip:hover .table-delete-btn {
+        opacity: 1;
+    }
+    .table-delete-btn:hover {
+        background-color: #dc3545;
+        color: #fff;
+    }
+
+    .seater-badge {
+        background-color: #f0ece1;
+        color: #1c1815;
+        font-weight: 600;
+        font-size: 0.75rem;
+        padding: 0.25rem 0.65rem;
+        border-radius: 20px;
+        display: inline-block;
+    }
+    
+    .btn-action {
+        background-color: #fffdef;
+        border: 1px solid #c59b27;
+        color: #1c1815;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.2rem 0.6rem;
+        border-radius: 20px;
+        transition: all 0.2s;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+    }
+    .btn-action:hover {
+        background-color: #c59b27;
+        color: #ffffff;
+    }
+
+    /* Delete Last Table Button */
+    .btn-delete-last-table {
+        background-color: #fff5f5;
+        border: 1px solid #f8d7da;
+        color: #dc3545;
+        font-size: 0.75rem;
+        padding: 0.2rem 0.5rem;
+        border-radius: 20px;
+        transition: all 0.2s;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .btn-delete-last-table:hover {
+        background-color: #dc3545;
+        color: #ffffff;
+        border-color: #dc3545;
+    }
+
+    /* Ultra-Safe, Subtle Delete Seater Button (Faded until hover) */
+    .btn-delete-seater-subtle {
+        font-size: 0.75rem;
+        color: #adb5bd;
+        background: transparent;
+        border: none;
+        padding: 2px 6px;
+        border-radius: 4px;
+        transition: all 0.2s ease;
+        text-decoration: none;
+        opacity: 0.3;
+        display: inline-flex;
+        align-items: center;
+    }
+    .category-group:hover .btn-delete-seater-subtle {
+        opacity: 1;
+    }
+    .btn-delete-seater-subtle:hover {
+        color: #dc3545;
+        background-color: #fff5f5;
+    }
+
+    /* Very Thin, Minimal Border for Section Cards */
+    .section-card-wrapper {
+        border: 1px solid #eae5dc !important;
+        border-radius: 10px;
+    }
+
+    /* Special Distinctive Styling for Banquet Section */
+    .banquet-section-card {
+        border: 2px solid #c59b27 !important;
+        box-shadow: 0 6px 16px rgba(197, 155, 39, 0.15) !important;
+        position: relative;
+        overflow: hidden;
+    }
+    .banquet-section-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, #e6c567, #c59b27, #e6c567);
+    }
+    .banquet-header {
+        background: linear-gradient(135deg, #1c1815 0%, #2c2621 100%) !important;
+        color: #e6c567 !important;
+    }
+</style>
+
+<!-- Safely inject python data as JSON to prevent linter errors -->
+{{ section_capacities|json_script:"section-capacities-data" }}
+
+<div class="container my-4" style="max-width: 800px;">
+    <!-- Header & Back Button -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1" style="font-family: 'Marcellus', serif; color: #1c1815;">Restaurant Sections & Tables Overview</h3>
+            <p class="text-muted small mb-0">Manage sections, seat categories, and table allocations in real-time.</p>
+        </div>
+        <a href="{% url 'staff_dashboard' %}" class="btn btn-sm" style="background-color: #1c1815; color: #e6c567; border: 1px solid #c59b27;">
+            <i class="bi bi-arrow-left"></i> Back to Dashboard
+        </a>
+    </div>
+
+    <!-- Sections Container -->
+    <div id="sections-container">
+        {% for sec in sections_data %}
+            <div class="card shadow-sm mb-4 section-card-wrapper {% if sec.name|lower == 'banquet' %}banquet-section-card{% endif %}" data-section="{{ sec.name }}">
+                <div class="card-header bg-white fw-bold py-3 border-bottom text-uppercase text-secondary d-flex justify-content-between align-items-center section-header {% if sec.name|lower == 'banquet' %}banquet-header{% endif %}" style="font-size: 0.85rem; letter-spacing: 0.5px; border-top-left-radius: 9px; border-top-right-radius: 9px;">
+                    <span>
+                        {% if sec.name|lower == 'banquet' %}
+                            <i class="bi bi-award-fill text-warning me-2"></i>
+                        {% else %}
+                            <i class="bi bi-folder2-open me-2 text-warning"></i>
+                        {% endif %}
+                        {{ sec.name }} Section
+                    </span>
+                    <div class="d-flex align-items-center gap-2">
+                        <!-- Total Categories & Total Tables Badge -->
+                        <span class="badge bg-secondary rounded-pill" style="font-size: 0.7rem;">
+                            {{ sec.categories|length }} Categories &bull; {{ sec.total_tables }} Tables
+                        </span>
+                        <!-- Button to Toggle Custom Inline Add Seater Form -->
+                        <button type="button" class="btn-action" style="font-size: 0.7rem; padding: 0.15rem 0.5rem;" onclick="toggleAddCategoryForm('{{ sec.name|slugify }}')">
+                            <i class="bi bi-plus-lg me-1"></i> Add Seater
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card-body bg-white p-4">
+                    <!-- Inline Custom Add Seater Form Container (Hidden by default) -->
+                    <div id="add-form-{{ sec.name|slugify }}" class="p-3 mb-4 rounded border shadow-sm" style="background-color: #faf8f5; border-color: #e3decb !important; display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold small" style="color: #1c1815;">
+                                <i class="bi bi-plus-circle text-warning me-1"></i> New Seater Category for {{ sec.name }}
+                            </span>
+                            <button type="button" class="btn-close" style="font-size: 0.7rem;" onclick="toggleAddCategoryForm('{{ sec.name|slugify }}')"></button>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <input type="number" id="input-capacity-{{ sec.name|slugify }}" class="form-control form-control-sm" placeholder="{% if sec.name|lower == 'banquet' %}Capacity (e.g. 10, 12, 15){% else %}Capacity (e.g. 2, 4, 10){% endif %}" style="max-width: 200px; border-color: #c59b27;" {% if sec.name|lower == 'banquet' %}min="10"{% else %}min="1"{% endif %}>
+                            <button type="button" class="btn btn-sm" style="background-color: #c59b27; color: #ffffff; font-weight: 600; font-size: 0.75rem;" onclick="submitAddCategory('{{ sec.name }}', '{{ sec.name|slugify }}')">
+                                Save Category
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" style="font-size: 0.75rem;" onclick="toggleAddCategoryForm('{{ sec.name|slugify }}')">
+                                Cancel
+                            </button>
+                        </div>
+                        <div id="form-error-{{ sec.name|slugify }}" class="text-danger small mt-2 fw-semibold" style="display: none;"></div>
+                    </div>
+
+                    {% if sec.categories %}
+                        {% for cat_data in sec.categories %}
+                            <div class="mb-3 category-group {% if not forloop.last %}border-bottom pb-3{% endif %}">
+                                <!-- Seater Category Header with Actions -->
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="seater-badge">
+                                            <i class="bi bi-people me-1"></i> {{ cat_data.category.capacity }}-Seater Category
+                                        </span>
+                                        <!-- Separate, secure facility to delete the entire seater category (faded until hovered) -->
+                                        <a href="{% url 'delete_seat_category' cat_data.category.id %}" class="btn-delete-seater-subtle" title="Delete Entire Seater Category" onclick="event.preventDefault(); confirmDeleteCategory(this.href, '{{ cat_data.category.capacity }}-Seater');">
+                                            <i class="bi bi-trash3"></i>
+                                        </a>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <a href="{% url 'add_table_quick' cat_data.category.id %}" class="btn-action" onclick="event.preventDefault(); quickAction(this.href);">
+                                            <i class="bi bi-plus-lg me-1"></i> Add Table
+                                        </a>
+                                        <!-- Delete Last Table Alphabetically Button -->
+                                        <button type="button" class="btn-delete-last-table" title="Delete Last Table Alphabetically" onclick="deleteLastTable(this)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                
+                                <!-- Table Chips Grid -->
+                                <div class="d-flex flex-wrap gap-2 tables-grid">
+                                    {% if cat_data.tables %}
+                                        {% for table in cat_data.tables %}
+                                            <div class="table-chip shadow-sm" data-name="{{ table.name }}" data-delete-url="{% url 'delete_table' table.id %}">
+                                                <span class="table-chip-name">{{ table.name }}</span>
+                                                <span class="table-chip-seats">{{ table.category.capacity }} Seats</span>
+                                                <!-- Individual Table Hover Delete Button -->
+                                                <a href="{% url 'delete_table' table.id %}" class="table-delete-btn" title="Delete Table" onclick="event.preventDefault(); quickAction(this.href);">
+                                                    <i class="bi bi-x"></i>
+                                                </a>
+                                            </div>
+                                        {% endfor %}
+                                    {% else %}
+                                        <p class="text-muted small fst-italic mb-0">No tables in this category yet. Click "Add Table" above.</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted small fst-italic mb-0 text-center py-2">No seater categories created in this section yet. Click "Add Seater" above to get started.</p>
+                    {% endif %}
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- AJAX Script & Action Handlers -->
+<script>
+    const sectionCapacities = JSON.parse(document.getElementById('section-capacities-data').textContent);
+
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    function quickAction(url) {
+        const csrftoken = getCookie('csrftoken');
+        fetch(url, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrftoken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        }).then(() => {
+            location.reload();
+        }).catch(() => {
+            location.reload();
+        });
+    }
+
+    // Toggle the custom inline form visibility
+    function toggleAddCategoryForm(slug) {
+        const form = document.getElementById(`add-form-${slug}`);
+        const errorDiv = document.getElementById(`form-error-${slug}`);
+        const input = document.getElementById(`input-capacity-${slug}`);
+        
+        if (form.style.display === 'none' || form.style.display === '') {
+            form.style.display = 'block';
+            errorDiv.style.display = 'none';
+            input.value = '';
+            input.focus();
+        } else {
+            form.style.display = 'none';
+        }
+    }
+
+    // Validate and submit custom inline form data
+    function submitAddCategory(sectionName, slug) {
+        const input = document.getElementById(`input-capacity-${slug}`);
+        const errorDiv = document.getElementById(`form-error-${slug}`);
+        const capacity = parseInt(input.value, 10);
+        
+        errorDiv.style.display = 'none';
+
+        if (isNaN(capacity) || capacity <= 0) {
+            errorDiv.textContent = 'Please enter a valid positive number for seat capacity.';
+            errorDiv.style.display = 'block';
+            input.focus();
+            return;
+        }
+
+        // Rule: If section is Banquet, capacity must be 10 or greater
+        if (sectionName.toLowerCase() === 'banquet' && capacity < 10) {
+            errorDiv.textContent = 'Banquet section seat capacity must be 10 or greater.';
+            errorDiv.style.display = 'block';
+            input.focus();
+            return;
+        }
+
+        // Rule: Disallow odd numbers unless they are multiples of 5
+        if (capacity % 2 !== 0 && capacity % 5 !== 0) {
+            errorDiv.textContent = 'Seat capacity must be an even number or a multiple of 5 (e.g., 2, 4, 6, 10, 15).';
+            errorDiv.style.display = 'block';
+            input.focus();
+            return;
+        }
+
+        // Rule: Prevent duplicate capacities within the same section
+        if (sectionCapacities[sectionName] && sectionCapacities[sectionName].includes(capacity)) {
+            errorDiv.textContent = `A ${capacity}-Seater category already exists in the ${sectionName} section.`;
+            errorDiv.style.display = 'block';
+            input.focus();
+            return;
+        }
+
+        const url = `{% url 'add_seat_category' %}?section=${encodeURIComponent(sectionName)}&capacity=${capacity}`;
+        quickAction(url);
+    }
+
+    // Deletes the last table alphabetically in the category group
+    function deleteLastTable(btn) {
+        const categoryGroup = btn.closest('.category-group');
+        const grid = categoryGroup.querySelector('.tables-grid');
+        const chips = Array.from(grid.querySelectorAll('.table-chip'));
+        
+        if (chips.length === 0) {
+            alert('No tables left in this category to delete.');
+            return;
+        }
+        
+        chips.sort((a, b) => a.getAttribute('data-name').localeCompare(b.getAttribute('data-name')));
+        const lastChip = chips[chips.length - 1];
+        const deleteUrl = lastChip.getAttribute('data-delete-url');
+        const tableName = lastChip.getAttribute('data-name');
+        
+        if (confirm(`Are you sure you want to remove table ${tableName}?`)) {
+            quickAction(deleteUrl);
+        }
+    }
+
+    // Confirmation for deleting an entire seater category
+    function confirmDeleteCategory(url, categoryName) {
+        if (confirm(`WARNING: You are about to delete the entire ${categoryName} category along with ALL of its tables. Are you sure?`)) {
+            quickAction(url);
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<style>
+    /* Full-width immersive background wrapper matching the home page */
+    .home-page-wrapper {
+        background: linear-gradient(rgba(0, 0, 0, 0.80), rgba(0, 0, 0, 0.88)), 
+                    url("{% static 'images/home.jpg' %}") center/cover fixed no-repeat;
+        background-color: #1a1a1a; /* Prevents white background leaks */
+        min-height: 100vh;
+        width: 100vw;
+        position: relative;
+        left: 50%;
+        right: 50%;
+        margin-left: -50vw;
+        margin-right: -50vw;
+        margin-top: -1.5rem;
+        margin-bottom: -3rem; /* Eliminates the white gap at the bottom */
+        padding-top: 3.5rem;
+        padding-bottom: 3rem;
+        color: #ffffff;
+        overflow-x: hidden;
+    }
+    
+    /* Luxury dark glassmorphism card matching site theme - Overriding Bootstrap default .card background */
+    .card.luxury-card,
+    .luxury-card {
+        background-color: #1a1a1a !important;
+        background: rgba(26, 26, 26, 0.9) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(212, 175, 55, 0.4) !important;
+        border-radius: 16px !important;
+        color: #ffffff !important;
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5) !important;
+    }
+
+    .luxury-card .card-body {
+        background: transparent !important;
+    }
+    
+    /* Table adjustments for dark theme harmony */
+    .table-responsive,
+    .table {
+        background-color: transparent !important;
+        color: #ffffff !important;
+        margin-bottom: 0;
+    }
+    .table thead {
+        background: rgba(35, 35, 35, 0.95) !important;
+        background-color: rgba(35, 35, 35, 0.95) !important;
+        border-bottom: 1px solid rgba(212, 175, 55, 0.3) !important;
+    }
+    .table thead th {
+        background-color: transparent !important;
+        color: #D4AF37 !important;
+    }
+    .table tbody td {
+        background-color: transparent !important;
+        border-color: rgba(255, 255, 255, 0.1) !important;
+        color: #e0e0e0 !important;
+    }
+    .table-hover tbody tr:hover {
+        background-color: rgba(255, 255, 255, 0.05) !important;
+    }
+    
+    /* Custom Luxury Notification Toggle Button */
+    .luxury-notif-btn {
+        background: rgba(40, 40, 40, 0.95) !important;
+        border: 1px solid rgba(212, 175, 55, 0.4) !important;
+        color: #ffffff !important;
+        transition: all 0.2s ease-in-out;
+    }
+    .luxury-notif-btn:hover, .luxury-notif-btn:focus {
+        background: rgba(50, 50, 50, 0.95) !important;
+        border-color: #D4AF37 !important;
+        color: #ffffff !important;
+    }
+
+    /* Luxury Dark Dropdown Menu Styling */
+    .luxury-dropdown-menu {
+        background: rgba(26, 26, 26, 0.95) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(212, 175, 55, 0.4) !important;
+        color: #ffffff !important;
+        border-radius: 12px;
+    }
+    .luxury-dropdown-menu .dropdown-header {
+        color: #D4AF37 !important;
+        border-bottom: 1px solid rgba(212, 175, 55, 0.2) !important;
+    }
+    .luxury-dropdown-menu p {
+        color: #e2e8f0 !important;
+    }
+    .luxury-dropdown-menu .border-bottom {
+        border-color: rgba(255, 255, 255, 0.1) !important;
+    }
+
+    /* Dismiss button styling override */
+    .btn-outline-danger {
+        border-color: rgba(220, 53, 69, 0.6) !important;
+        color: #ff6b6b !important;
+    }
+    .btn-outline-danger:hover {
+        background-color: rgba(220, 53, 69, 0.2) !important;
+        color: #ff8787 !important;
+    }
+</style>
+
+<div class="home-page-wrapper">
+    <div class="container">
+        <!-- Title and Notification Dropdown Header Row -->
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="fw-bold mb-0 text-white">My Bookings</h2>
+
+            <!-- Notification Dropdown Button -->
+            {% if notifications %}
+                <div class="dropdown">
+                    <button class="btn luxury-notif-btn position-relative dropdown-toggle d-flex align-items-center gap-2 px-3 py-2 rounded-pill shadow-sm" type="button" id="notificationDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                        <span>🔔 Notifications</span>
+                        <span class="badge rounded-pill bg-danger">{{ notifications|length }}</span>
+                    </button>
+                    
+                    <ul class="dropdown-menu luxury-dropdown-menu dropdown-menu-end p-3 shadow border-0" id="notificationDropdownMenu" aria-labelledby="notificationDropdown" style="width: 340px; max-height: 400px; overflow-y: auto;">
+                        <li class="dropdown-header d-flex justify-content-between align-items-center text-uppercase fw-bold small pb-2 mb-2">
+                            <span>Recent Notices</span>
+                            <a href="{% url 'clear_notifications' %}?open=notif" class="text-danger text-decoration-none fw-bold" style="font-size: 0.75rem; letter-spacing: 0.5px;">Clear All</a>
+                        </li>
+
+                        {% for note in notifications %}
+                            <li class="mb-2 pb-2 border-bottom {% if forloop.last %}border-0 mb-0 pb-0{% endif %}">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <p class="small mb-1" style="line-height: 1.4;">{{ note.message }}</p>
+                                    <a href="{% url 'dismiss_notification' note.id %}?open=notif" class="btn btn-sm btn-outline-danger py-0 px-2 flex-shrink-0" style="font-size: 0.75rem;">Dismiss</a>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+        </div>
+
+        <!-- Bookings Table / List -->
+        {% if bookings %}
+            <div class="card luxury-card shadow-lg">
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle">
+                            <thead>
+                                <tr>
+                                    <th class="py-3 px-3">Table</th>
+                                    <th class="py-3">Date</th>
+                                    <th class="py-3">Time Slot</th>
+                                    <th class="py-3">Guests</th>
+                                    <th class="py-3">Status</th>
+                                    <th class="py-3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for booking in bookings %}
+                                <tr>
+                                    <td class="px-3 fw-bold text-white">{{ booking.table }}</td>
+                                    <td>{{ booking.booking_date|date:"M. d, Y" }}</td>
+                                    <td>{{ booking.time_slot }}</td>
+                                    <td class="ps-2">{{ booking.guest_count }}</td>
+                                    <td>
+                                        {% if booking.status == 'Confirmed' %}
+                                            <span class="badge bg-success px-3 py-2" style="font-size: 0.8rem;">Confirmed</span>
+                                        {% elif booking.status == 'Cancelled' %}
+                                            <span class="badge bg-danger px-3 py-2" style="font-size: 0.8rem;">Cancelled</span>
+                                        {% elif booking.status == 'Completed' %}
+                                            <span class="badge px-3 py-2" style="background-color: #D4AF37; color: #1a202c; font-weight: 700; font-size: 0.8rem;">Completed</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary px-3 py-2" style="font-size: 0.8rem;">{{ booking.status }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if booking.status == 'Confirmed' or booking.status == 'Pending' %}
+                                            <a href="{% url 'cancel_booking' booking.id %}" class="btn btn-sm btn-outline-danger py-1 px-2" style="font-size: 0.75rem;" onclick="return confirm('Are you sure you want to cancel this booking?');">Cancel</a>
+                                        {% else %}
+                                            <span class="text-muted small">-</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <div class="card luxury-card shadow-lg p-5 text-center">
+                <p class="text-light mb-3 fs-5">You haven't made any reservations yet.</p>
+                <div><a href="{% url 'book_table' %}" class="btn btn-warning fw-bold px-4 shadow-sm">Book a table now!</a></div>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Script to maintain dropdown state & prevent auto-closing -->
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const dropdownMenu = document.getElementById('notificationDropdownMenu');
+        if (dropdownMenu) {
+            dropdownMenu.addEventListener('click', function (e) {
+                e.stopPropagation();
+            });
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('open') === 'notif') {
+            const dropdownToggle = document.getElementById('notificationDropdown');
+            if (dropdownToggle) {
+                const bsDropdown = new bootstrap.Dropdown(dropdownToggle);
+                bsDropdown.show();
+            }
+        }
+    });
+</script>
+{% endblock %}

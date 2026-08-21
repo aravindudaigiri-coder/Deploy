@@ -1,0 +1,702 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+<style>
+    /* Full-width immersive background wrapper matching home and bookings pages */
+    .home-page-wrapper {
+        background: linear-gradient(rgba(0, 0, 0, 0.80), rgba(0, 0, 0, 0.88)), 
+                    url("{% static 'images/home.jpg' %}") center/cover fixed no-repeat;
+        background-color: #1a1a1a; /* Prevents white background leaks */
+        min-height: 100vh;
+        width: 100vw;
+        position: relative;
+        left: 50%;
+        right: 50%;
+        margin-left: -50vw;
+        margin-right: -50vw;
+        margin-top: -1.5rem;
+        margin-bottom: -3rem; /* Eliminates the white gap at the bottom */
+        padding-top: 3.5rem;
+        padding-bottom: 3rem;
+        color: #ffffff;
+        overflow-x: hidden;
+    }
+    /* Luxury dark glassmorphism form container */
+    .luxury-form-card {
+        background: rgba(26, 26, 26, 0.9) !important;
+        backdrop-filter: blur(12px);
+        border: 1px solid rgba(212, 175, 55, 0.4) !important;
+        border-radius: 16px !important;
+        color: #ffffff;
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+    }
+    /* Card Layouts */
+    .radio-card-container { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap: 10px; margin-bottom: 18px; }
+    
+    .custom-radio-option { position: relative; }
+    .custom-radio-option input[type="radio"] { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; z-index: 2; }
+    .custom-card-label {
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        border-radius: 10px; background-color: rgba(40, 40, 40, 0.95); border: 2px solid rgba(212, 175, 55, 0.25);
+        cursor: pointer; transition: all 0.2s; user-select: none; text-align: center; padding: 6px;
+        color: #ffffff;
+    }
+    /* Compact Sizes */
+    .date-card { width: 78px; height: 88px; }
+    .type-card, .seat-card { width: 110px; height: 44px; font-weight: 700; font-size: 0.9rem; color: #e2e8f0; }
+    
+    /* Reduced Table Box Size */
+    .table-card { width: 100%; height: 68px; padding: 4px; }
+    .table-card .table-name { font-size: 0.95rem; font-weight: 800; color: #ffffff; }
+    .table-card .table-seats { font-size: 0.72rem; color: #cbd5e1; font-weight: 600; }
+    /* Checked States (General & Family) - Softer Subtle Glow */
+    .custom-radio-option input[type="radio"]:checked + .custom-card-label {
+        background-color: #ffc107 !important; border-color: #ffc107 !important; box-shadow: 0 2px 6px rgba(255, 193, 7, 0.15); color: #1a202c !important;
+    }
+    .custom-radio-option input[type="radio"]:checked + .custom-card-label * { color: #1a202c !important; }
+    .custom-radio-option:hover .custom-card-label { border-color: #ffc107; }
+    /* Unchecked Banquet Section Style */
+    .banquet-card {
+        background-color: rgba(35, 30, 20, 0.9);
+        border: 2px solid #D4AF37;
+        color: #F6E05E;
+    }
+    .banquet-card * { color: #F6E05E; }
+    /* Checked Banquet Section Style - Softer Subtle Glow */
+    .custom-radio-option input[type="radio"]:checked + .banquet-card {
+        background: linear-gradient(135deg, #FFD700 0%, #D4AF37 100%) !important;
+        border-color: #B8860B !important;
+        color: #1a202c !important;
+        text-shadow: none;
+        box-shadow: 0 2px 6px rgba(212, 175, 55, 0.18);
+    }
+    .custom-radio-option input[type="radio"]:checked + .banquet-card * { 
+        color: #1a202c !important; 
+    }
+    /* Disabled/Booked State */
+    .table-booked, 
+    .table-booked.banquet-card,
+    .custom-radio-option input[type="radio"]:disabled + .custom-card-label,
+    .custom-radio-option input[type="radio"]:disabled + .banquet-card { 
+        opacity: 0.4 !important; 
+        background: rgba(45, 50, 60, 0.7) !important; 
+        border-color: rgba(255, 255, 255, 0.1) !important; 
+        cursor: not-allowed !important;
+        pointer-events: none !important;
+        box-shadow: none !important;
+    }
+    .table-booked .table-name,
+    .table-booked.banquet-card .table-name,
+    .custom-radio-option input[type="radio"]:disabled + .custom-card-label .table-name,
+    .custom-radio-option input[type="radio"]:disabled + .banquet-card .table-name { 
+        text-decoration: line-through !important; 
+        color: #a0aec0 !important; 
+    }
+    .table-booked .table-seats,
+    .table-booked.banquet-card .table-seats,
+    .custom-radio-option input[type="radio"]:disabled + .custom-card-label .table-seats,
+    .custom-radio-option input[type="radio"]:disabled + .banquet-card .table-seats { 
+        color: #a0aec0 !important; 
+    }
+    
+    .booked-badge { font-size: 0.65rem; color: #ff6b6b !important; font-weight: bold; }
+    /* Accordion styling for dark theme */
+    .accordion-item {
+        background-color: rgba(30, 30, 30, 0.95) !important;
+        border: 1px solid rgba(212, 175, 55, 0.3) !important;
+    }
+    .accordion-button {
+        background-color: rgba(40, 40, 40, 0.95) !important;
+        color: #ffffff !important;
+    }
+    .accordion-button:not(.collapsed) {
+        background-color: rgba(50, 50, 50, 0.95) !important;
+        color: #ffc107 !important;
+    }
+    .accordion-body {
+        background-color: rgba(26, 26, 26, 0.95) !important;
+        color: #ffffff !important;
+    }
+    /* Fix accordion dropdown arrow visibility */
+    .accordion-button::after {
+        filter: brightness(0) invert(1);
+    }
+    .accordion-button:not(.collapsed):after {
+        filter: brightness(0) invert(80%) sepia(80%) saturate(500%) hue-rotate(5deg);
+    }
+    /* Form controls & inputs override */
+    .form-control, textarea, select {
+        background-color: rgba(40, 40, 40, 0.9) !important;
+        border: 1px solid rgba(212, 175, 55, 0.3) !important;
+        color: #ffffff !important;
+    }
+    .form-control:focus, textarea:focus {
+        border-color: #ffc107 !important;
+        box-shadow: 0 0 0 0.25rem rgba(255, 193, 7, 0.25);
+        color: #ffffff !important;
+    }
+</style>
+<!-- Safely inject JSON data from forms.py for Javascript to use -->
+{{ form.booked_json|json_script:"booked-data" }}
+{{ form.slots_json|json_script:"slots-data" }}
+<div class="home-page-wrapper">
+    <div class="container" style="max-width: 700px;">
+        <div class="luxury-form-card p-4 p-md-5">
+            <h3 class="fw-bold mb-4 text-white text-center">Book a Restaurant Table</h3>
+            <form method="post" id="booking-form">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{% for error in form.non_field_errors %}<p class="mb-0">{{ error }}</p>{% endfor %}</div>
+                {% endif %}
+                <!-- 1. Booking Date -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Select Date</label>
+                    <div class="radio-card-container">
+                        {% for card in form.date_cards %}
+                            <div class="custom-radio-option">
+                                <input type="radio" name="booking_date" id="date_{{ card.value }}" value="{{ card.value }}" 
+                                       data-is-today="{% if card.is_today %}true{% else %}false{% endif %}"
+                                       {% if form.booking_date.value == card.value or card.is_today and not form.booking_date.value %}checked{% endif %}>
+                                <label class="custom-card-label date-card" for="date_{{ card.value }}">
+                                    <span class="day-name" style="font-size: 0.7rem; font-weight: 700; color: #cbd5e1;">{{ card.day_name }}</span>
+                                    <span class="day-num" style="font-size: 1.4rem; font-weight: 800; color: #ffffff;">{{ card.day_num }}</span>
+                                    <span class="month-name" style="font-size: 0.7rem; font-weight: 700; color: #94a3b8;">{{ card.month_name }}</span>
+                                </label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <!-- 2. Dining Section -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Dining Section</label>
+                    <div class="radio-card-container">
+                        <div class="custom-radio-option">
+                            <input type="radio" name="customer_type" id="type_general" value="General" {% if form.customer_type.value == 'General' or not form.customer_type.value %}checked{% endif %}>
+                            <label class="custom-card-label type-card" for="type_general">General</label>
+                        </div>
+                        <div class="custom-radio-option">
+                            <input type="radio" name="customer_type" id="type_family" value="Family" {% if form.customer_type.value == 'Family' %}checked{% endif %}>
+                            <label class="custom-card-label type-card" for="type_family">Family</label>
+                        </div>
+                        <div class="custom-radio-option">
+                            <input type="radio" name="customer_type" id="type_banquet" value="Banquet" {% if form.customer_type.value == 'Banquet' %}checked{% endif %}>
+                            <label class="custom-card-label type-card banquet-card" for="type_banquet">Banquet</label>
+                        </div>
+                    </div>
+                </div>
+                <!-- 3. Time Slot (Accordion Layout - Dynamically Populated) -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Select Time Slot</label>
+                    {{ form.time_slot }}
+                    
+                    <!-- Soft & Pleasing Booking Closed Banner -->
+                    <div id="global-booking-closed-banner" class="text-center p-3 mb-3 rounded d-none" style="background: rgba(212, 175, 55, 0.1); border: 1px solid rgba(212, 175, 55, 0.3); color: #F6E05E;">
+                        <div class="mb-1" style="font-size: 1.2rem;">✨</div>
+                        <strong class="d-block mb-1" style="font-weight: 600; letter-spacing: 0.5px;">Time slots for this date have concluded</strong>
+                        <span class="text-light opacity-75 small">We invite you to select an upcoming date to plan your dining experience with us.</span>
+                    </div>
+
+                    <div class="accordion" id="mealAccordion">
+                        {% for cat_key, cat_data in form.meal_group_info.items %}
+                            <div class="accordion-item mb-2 rounded overflow-hidden">
+                                <h2 class="accordion-header" id="heading_{{ cat_key|slugify }}">
+                                    <button class="accordion-button {% if not forloop.first %}collapsed{% endif %} py-2 px-3" type="button" data-bs-toggle="collapse" data-bs-target="#collapse_{{ cat_key|slugify }}" aria-expanded="{% if forloop.first %}true{% else %}false{% endif %}" aria-controls="collapse_{{ cat_key|slugify }}">
+                                        <span class="me-2">{{ cat_data.icon }}</span> 
+                                        <strong>{{ cat_data.title }}</strong> 
+                                        <span class="text-light opacity-75 ms-2 small">({{ cat_data.subtitle }})</span>
+                                    </button>
+                                </h2>
+                                <div id="collapse_{{ cat_key|slugify }}" class="accordion-collapse collapse {% if forloop.first %}show{% endif %}" aria-labelledby="heading_{{ cat_key|slugify }}" data-bs-parent="#mealAccordion">
+                                    <div class="accordion-body p-2 meal-category-section" data-category="{{ cat_key }}">
+                                        <div class="radio-card-container mb-0 slot-container">
+                                            <!-- Javascript inserts time radio buttons here -->
+                                        </div>
+                                        <p class="text-light opacity-75 small mb-0 p-2 no-slots-msg d-none">No active time slots available for this date.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% if form.time_slot.errors %}<div class="text-danger small mt-1">{{ form.time_slot.errors.0 }}</div>{% endif %}
+                </div>
+                
+                <!-- 4. Seat Filters -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Filter by Capacity</label>
+                    <div class="radio-card-container" id="seat-container">
+                        <!-- Dynamically generated buttons -->
+                    </div>
+                </div>
+                <!-- 5. Tables Grid -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Select Table</label>
+                    <div class="table-grid" id="table-grid-container">
+                        {% for table in form.table.field.queryset %}
+                            <div class="custom-radio-option table-item" 
+                                   data-id="{{ table.id }}" 
+                                   data-section="{{ table.category.section }}" 
+                                   data-capacity="{{ table.category.capacity }}">
+                                <input type="radio" name="table" id="table_{{ table.id }}" value="{{ table.id }}" {% if form.table.value|stringformat:"s" == table.id|stringformat:"s" %}checked{% endif %}>
+                                <label class="custom-card-label table-card {% if table.category.section == 'Banquet' %}banquet-card{% endif %}" for="table_{{ table.id }}">
+                                    <span class="table-name">{{ table.name }}</span>
+                                    <span class="table-seats">{{ table.category.capacity }} Seats</span>
+                                    <span class="booked-badge d-none">Booked</span>
+                                </label>
+                            </div>
+                        {% empty %}
+                            <p class="text-light small">No tables found.</p>
+                        {% endfor %}
+                    </div>
+                    {% if form.table.errors %}<div class="text-danger small">{{ form.table.errors.0 }}</div>{% endif %}
+                </div>
+                <!-- 6. Guest Count Card Selector -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Guest Count</label>
+                    {{ form.guest_count }}
+                    <div class="radio-card-container" style="flex-wrap: nowrap; gap: 4px; width: 100%;">
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_1" value="1" {% if form.guest_count.value == 1 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_1">1</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_2" value="2" {% if form.guest_count.value == 2 or not form.guest_count.value %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_2">2</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_3" value="3" {% if form.guest_count.value == 3 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_3">3</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_4" value="4" {% if form.guest_count.value == 4 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_4">4</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_5" value="5" {% if form.guest_count.value == 5 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_5">5</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_6" value="6" {% if form.guest_count.value == 6 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_6">6</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_7" value="7" {% if form.guest_count.value == 7 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_7">7</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_8" value="8" {% if form.guest_count.value == 8 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_8">8</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_9" value="9" {% if form.guest_count.value == 9 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.85rem;" for="guest_9">9</label>
+                        </div>
+                        <div class="custom-radio-option guest-option" style="flex: 1;">
+                            <input type="radio" name="guest_radio" id="guest_10" value="10" {% if form.guest_count.value == 10 %}checked{% endif %}>
+                            <label class="custom-card-label" style="width: 100%; height: 38px; font-weight: 700; font-size: 0.75rem;" for="guest_10">10+</label>
+                        </div>
+                    </div>
+                    {% if form.guest_count.errors %}<div class="text-danger small mt-1">{{ form.guest_count.errors.0 }}</div>{% endif %}
+                </div>
+                <!-- 7. Special Requests -->
+                <div class="mb-4">
+                    <label class="form-label fw-semibold small text-uppercase text-warning mb-2" style="letter-spacing: 1px;">Special Requests</label>
+                    {{ form.special_requests }}
+                    {% if form.special_requests.errors %}<div class="text-danger small mt-1">{{ form.special_requests.errors.0 }}</div>{% endif %}
+                </div>
+                <button type="submit" id="submit-btn" class="btn btn-warning w-100 fw-bold py-3 fs-5 mt-2 shadow">Confirm Reservation</button>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    let bookedData = {};
+    try {
+        let rawBooked = document.getElementById('booked-data').textContent;
+        let parsed = JSON.parse(rawBooked);
+        bookedData = (typeof parsed === 'string') ? JSON.parse(parsed) : parsed;
+    } catch(e) { console.error("Error parsing booked-data:", e); }
+    let slotsData = {};
+    try {
+        let rawSlots = document.getElementById('slots-data').textContent;
+        let parsed = JSON.parse(rawSlots);
+        slotsData = (typeof parsed === 'string') ? JSON.parse(parsed) : parsed;
+    } catch(e) { console.error("Error parsing slots-data:", e); }
+    
+    const typeRadios = document.querySelectorAll('input[name="customer_type"]');
+    const tableGridContainer = document.getElementById('table-grid-container');
+    const tableItems = document.querySelectorAll('.table-item');
+    const seatContainer = document.getElementById('seat-container');
+    const dateRadios = document.querySelectorAll('input[name="booking_date"]');
+    const submitBtn = document.getElementById('submit-btn');
+    const bookingClosedBanner = document.getElementById('global-booking-closed-banner');
+    
+    const timeSlotInput = document.querySelector('input[name="time_slot"]');
+    const guestCountInput = document.querySelector('input[name="guest_count"]');
+    const guestRadios = document.querySelectorAll('input[name="guest_radio"]');
+    let selectedCapacity = null;
+
+    // Ensure today's date is selected by default if no date is checked
+    const checkedDate = document.querySelector('input[name="booking_date"]:checked');
+    if (!checkedDate && dateRadios.length > 0) {
+        let todayRadio = Array.from(dateRadios).find(r => r.dataset.isToday === 'true');
+        if (todayRadio) {
+            todayRadio.checked = true;
+        } else {
+            dateRadios[0].checked = true;
+        }
+    }
+
+    // Sort table items alphabetically (using numeric locale compare so B10, B12, B15 are ordered correctly)
+    if (tableGridContainer && tableItems.length > 0) {
+        const sortedItems = Array.from(tableItems).sort((a, b) => {
+            const nameA = a.querySelector('.table-name').textContent.trim();
+            const nameB = b.querySelector('.table-name').textContent.trim();
+            return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+        });
+        sortedItems.forEach(item => tableGridContainer.appendChild(item));
+    }
+    const checkedGuest = document.querySelector('input[name="guest_radio"]:checked');
+    if (checkedGuest && guestCountInput) {
+        guestCountInput.value = checkedGuest.value;
+    }
+    guestRadios.forEach(radio => {
+        radio.addEventListener('change', function() {
+            if (this.checked && guestCountInput) {
+                guestCountInput.value = this.value;
+            }
+        });
+    });
+    tableItems.forEach(item => {
+        const radioInput = item.querySelector('input[name="table"]');
+        radioInput.addEventListener('change', function() {
+            if (this.checked) {
+                updateGuestConstraints();
+            }
+        });
+    });
+    function getMinGuestForCapacity(capacity) {
+        if (capacity <= 2) return 1;
+        if (capacity <= 4) return 2;
+        if (capacity <= 6) return 3;
+        if (capacity <= 8) return 5;
+        if (capacity <= 10) return 7;
+        if (capacity <= 12) return 9;
+        return 10;
+    }
+    function updateGuestConstraints() {
+        const selectedTableInput = document.querySelector('input[name="table"]:checked');
+        const checkedType = document.querySelector('input[name="customer_type"]:checked');
+        const currentSection = checkedType ? checkedType.value : 'General';
+        let targetCapacity = null;
+        let bypassConstraints = false;
+        if (selectedTableInput) {
+            const parentItem = selectedTableInput.closest('.table-item');
+            if (parentItem) {
+                targetCapacity = parseInt(parentItem.dataset.capacity);
+            }
+        } else if (selectedCapacity !== null) {
+            targetCapacity = selectedCapacity;
+        } else {
+            if (currentSection === 'General' || currentSection === 'Family') {
+                bypassConstraints = true;
+            } else if (currentSection === 'Banquet') {
+                targetCapacity = 7;
+            }
+        }
+        let minRequiredGuests = null;
+        let maxAllowedGuests = null;
+        if (selectedTableInput) {
+            minRequiredGuests = getMinGuestForCapacity(targetCapacity);
+            maxAllowedGuests = targetCapacity;
+        } else if (selectedCapacity !== null) {
+            minRequiredGuests = getMinGuestForCapacity(selectedCapacity);
+            maxAllowedGuests = selectedCapacity;
+        } else if (currentSection === 'Banquet') {
+            minRequiredGuests = 7;
+            maxAllowedGuests = 20;
+        } else {
+            bypassConstraints = true;
+        }
+        guestRadios.forEach(radio => {
+            const guestVal = parseInt(radio.value);
+            const parentOpt = radio.closest('.custom-radio-option');
+            const label = parentOpt.querySelector('label');
+            let isDisabled = false;
+            if (!bypassConstraints) {
+                if (minRequiredGuests !== null && maxAllowedGuests !== null) {
+                    if (guestVal < minRequiredGuests || guestVal > maxAllowedGuests) {
+                        isDisabled = true;
+                    }
+                }
+            } else {
+                isDisabled = false;
+            }
+            if (isDisabled) {
+                radio.disabled = true;
+                label.classList.add('table-booked');
+                if (radio.checked) {
+                    radio.checked = false;
+                    guestCountInput.value = '';
+                }
+            } else {
+                radio.disabled = false;
+                label.classList.remove('table-booked');
+            }
+        });
+    }
+    function updateTimeSlotVisibility(resetToFirst = false) {
+        const selectedDateStr = document.querySelector('input[name="booking_date"]:checked')?.value;
+        if (!selectedDateStr) return;
+        const daySlots = slotsData[selectedDateStr] || {};
+        const selectedDate = new Date(selectedDateStr + 'T00:00:00');
+        const now = new Date();
+        const isToday = selectedDate.toDateString() === now.toDateString();
+        let targetCategory = 'Breakfast';
+        if (isToday) {
+            let foundCat = null;
+            const categories = ['Breakfast', 'Lunch', 'High Tea', 'Dinner'];
+            for (let cat of categories) {
+                let catSlots = daySlots[cat] || [];
+                let hasValid = false;
+                for (let timeStr of catSlots) {
+                    let parts = timeStr.split(" ");
+                    let timeParts = parts[0].split(":");
+                    let hours = parseInt(timeParts[0]);
+                    let minutes = parseInt(timeParts[1]);
+                    if (parts[1] === "PM" && hours < 12) hours += 12;
+                    if (parts[1] === "AM" && hours === 12) hours = 0;
+                    if (!(hours < now.getHours() || (hours === now.getHours() && minutes <= now.getMinutes()))) {
+                        hasValid = true;
+                        break;
+                    }
+                }
+                if (hasValid) {
+                    foundCat = cat;
+                    break;
+                }
+            }
+            targetCategory = foundCat || 'Breakfast';
+        } else {
+            targetCategory = 'Breakfast';
+        }
+        let firstAvailableRadio = null;
+        let totalValidSlots = 0;
+
+        document.querySelectorAll('.meal-category-section').forEach(section => {
+            const catKey = section.dataset.category; 
+            const container = section.querySelector('.slot-container');
+            const noSlotsMsg = section.querySelector('.no-slots-msg');
+            const accordionItem = section.closest('.accordion-item');
+            const collapseDiv = accordionItem.querySelector('.accordion-collapse');
+            const button = accordionItem.querySelector('.accordion-button');
+            
+            container.innerHTML = '';
+            let hasValidSlots = false;
+            if (daySlots[catKey] && daySlots[catKey].length > 0) {
+                daySlots[catKey].forEach((timeStr, idx) => {
+                    let timePassed = false;
+                    if (isToday) {
+                        let parts = timeStr.split(" ");
+                        let timeParts = parts[0].split(":");
+                        let hours = parseInt(timeParts[0]);
+                        let minutes = parseInt(timeParts[1]);
+                        
+                        if (parts[1] === "PM" && hours < 12) hours += 12;
+                        if (parts[1] === "AM" && hours === 12) hours = 0;
+                        if (hours < now.getHours() || (hours === now.getHours() && minutes <= now.getMinutes())) {
+                            timePassed = true;
+                        }
+                    }
+                    if (!timePassed) {
+                        hasValidSlots = true;
+                        totalValidSlots++;
+                        const isChecked = (!resetToFirst && timeSlotInput && timeSlotInput.value === timeStr);
+                        const safeCat = catKey.toLowerCase().replace(/\s+/g, "-");
+                        const uniqueId = `slot_${safeCat}_${idx}`;
+                        const div = document.createElement('div');
+                        div.className = 'custom-radio-option time-slot-option';
+                        div.innerHTML = `
+                            <input type="radio" name="time_slot_radio" id="${uniqueId}" value="${timeStr}" ${isChecked ? 'checked' : ''}>
+                            <label class="custom-card-label" style="width: 130px; height: 42px; font-size: 0.85rem;" for="${uniqueId}">${timeStr}</label>
+                        `;
+                        const radioInput = div.querySelector('input');
+                        radioInput.addEventListener('change', function() {
+                            if (this.checked && timeSlotInput) {
+                                timeSlotInput.value = this.value;
+                                checkBookedAvailability();
+                            }
+                        });
+                        if (!firstAvailableRadio) {
+                            firstAvailableRadio = radioInput;
+                        }
+                        container.appendChild(div);
+                    }
+                });
+            }
+            if (hasValidSlots) {
+                container.classList.remove('d-none');
+                noSlotsMsg.classList.add('d-none');
+            } else {
+                container.classList.add('d-none');
+                noSlotsMsg.classList.remove('d-none');
+            }
+        });
+
+        // Toggle global booking closed banner and submit button state
+        if (totalValidSlots === 0) {
+            if (bookingClosedBanner) bookingClosedBanner.classList.remove('d-none');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.classList.add('opacity-50');
+            }
+            if (timeSlotInput) timeSlotInput.value = '';
+        } else {
+            if (bookingClosedBanner) bookingClosedBanner.classList.add('d-none');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('opacity-50');
+            }
+            // Auto expand target accordion section with valid slots
+            document.querySelectorAll('.meal-category-section').forEach(section => {
+                const catKey = section.dataset.category;
+                const accordionItem = section.closest('.accordion-item');
+                const collapseDiv = accordionItem.querySelector('.accordion-collapse');
+                const button = accordionItem.querySelector('.accordion-button');
+                if (catKey === targetCategory) {
+                    collapseDiv.classList.add('show');
+                    button.classList.remove('collapsed');
+                    button.setAttribute('aria-expanded', 'true');
+                } else {
+                    collapseDiv.classList.remove('show');
+                    button.classList.add('collapsed');
+                    button.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+
+        const currentChecked = document.querySelector('input[name="time_slot_radio"]:checked');
+        if (resetToFirst || !currentChecked) {
+            if (firstAvailableRadio) {
+                firstAvailableRadio.checked = true;
+                if (timeSlotInput) {
+                    timeSlotInput.value = firstAvailableRadio.value;
+                }
+            }
+        }
+        checkBookedAvailability();
+    }
+
+    // Auto-select first available time slot when opening/clicking an accordion section
+    document.querySelectorAll('.accordion-button').forEach(button => {
+        button.addEventListener('click', function() {
+            setTimeout(() => {
+                const targetSelector = this.getAttribute('data-bs-target');
+                const collapseDiv = document.querySelector(targetSelector);
+                if (collapseDiv) {
+                    const section = collapseDiv.querySelector('.meal-category-section');
+                    if (section) {
+                        const firstRadioInSec = section.querySelector('input[name="time_slot_radio"]');
+                        if (firstRadioInSec) {
+                            firstRadioInSec.checked = true;
+                            if (timeSlotInput) {
+                                timeSlotInput.value = firstRadioInSec.value;
+                                checkBookedAvailability();
+                            }
+                        }
+                    }
+                }
+            }, 150);
+        });
+    });
+
+    function renderSeatOptions() {
+        const checkedType = document.querySelector('input[name="customer_type"]:checked');
+        if (!checkedType) return;
+        const currentSection = checkedType.value;
+        seatContainer.innerHTML = '';
+        let capacities = new Set();
+        tableItems.forEach(item => {
+            if (item.dataset.section === currentSection) {
+                capacities.add(parseInt(item.dataset.capacity));
+            }
+        });
+        let sortedCaps = Array.from(capacities).sort((a, b) => a - b);
+        const allDiv = document.createElement('div');
+        allDiv.className = 'custom-radio-option';
+        allDiv.innerHTML = `
+            <input type="radio" name="seat_filter" id="seat_all" value="all" ${selectedCapacity === null ? 'checked' : ''}>
+            <label class="custom-card-label seat-card" style="width:70px;" for="seat_all">All</label>
+        `;
+        allDiv.querySelector('input').addEventListener('change', () => { selectedCapacity = null; filterTables(); });
+        seatContainer.appendChild(allDiv);
+        sortedCaps.forEach(cap => {
+            const div = document.createElement('div');
+            div.className = 'custom-radio-option';
+            div.innerHTML = `
+                <input type="radio" name="seat_filter" id="seat_${cap}" value="${cap}" ${selectedCapacity === cap ? 'checked' : ''}>
+                <label class="custom-card-label seat-card" style="width:85px;" for="seat_${cap}">${cap} Seats</label>
+            `;
+            div.querySelector('input').addEventListener('change', () => { selectedCapacity = cap; filterTables(); });
+            seatContainer.appendChild(div);
+        });
+        filterTables();
+    }
+    function filterTables() {
+        const checkedType = document.querySelector('input[name="customer_type"]:checked');
+        if (!checkedType) return;
+        const currentSection = checkedType.value;
+        tableItems.forEach(item => {
+            const matchSection = item.dataset.section === currentSection;
+            let matchCap = true;
+            if (selectedCapacity !== null) {
+                matchCap = parseInt(item.dataset.capacity) === selectedCapacity;
+            }
+            if (matchSection && matchCap) {
+                item.classList.remove('d-none');
+            } else {
+                item.classList.add('d-none');
+                const radio = item.querySelector('input');
+                if (radio.checked) {
+                    radio.checked = false;
+                }
+            }
+        });
+        checkBookedAvailability();
+        updateGuestConstraints();
+    }
+    function checkBookedAvailability() {
+        const selectedDate = document.querySelector('input[name="booking_date"]:checked')?.value;
+        const selectedTime = timeSlotInput ? timeSlotInput.value : '';
+        tableItems.forEach(item => {
+            const id = String(item.dataset.id);
+            const input = item.querySelector('input');
+            const label = item.querySelector('label');
+            const badge = item.querySelector('.booked-badge');
+            
+            label.classList.remove('table-booked');
+            badge.classList.add('d-none');
+            if (!item.classList.contains('d-none')) {
+                input.disabled = false;
+            }
+            if (selectedTime && selectedDate && bookedData[id] && bookedData[id][selectedDate] && bookedData[id][selectedDate].includes(selectedTime)) {
+                label.classList.add('table-booked');
+                badge.classList.remove('d-none');
+                input.disabled = true;
+                input.checked = false;
+            }
+        });
+    }
+    typeRadios.forEach(r => r.addEventListener('change', () => {
+        selectedCapacity = null;
+        renderSeatOptions();
+    }));
+    dateRadios.forEach(r => r.addEventListener('change', () => {
+        updateTimeSlotVisibility(true); // Reset to first available slot when date changes
+    }));
+    renderSeatOptions();
+    updateTimeSlotVisibility(false);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,536 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<style>
+    /* Date Scroll Wrapper and Arrows */
+    .date-scroll-wrapper { display: flex; align-items: center; position: relative; }
+    .date-container {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        padding: 4px 2px;
+        flex-grow: 1;
+        white-space: nowrap;
+    }
+    .date-container::-webkit-scrollbar { display: none; }
+    
+    .scroll-arrow {
+        background-color: #fff;
+        border: 2px solid #cbd5e1;
+        border-radius: 50%;
+        width: 36px;
+        height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-weight: bold;
+        font-size: 1.1rem;
+        color: #4a5568;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        transition: all 0.2s;
+        flex-shrink: 0;
+        z-index: 5;
+    }
+    .scroll-arrow:hover { background-color: #f1f5f9; border-color: #94a3b8; color: #1a202c; }
+
+    /* Uniform & Compact Timeslot Box */
+    .slot-card {
+        width: 110px;
+        height: 48px;
+        padding: 4px 6px !important;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border-width: 2px !important;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .slot-time {
+        font-size: 0.85rem;
+        font-weight: 700;
+        white-space: nowrap;
+        line-height: 1.2;
+    }
+    .slot-status {
+        font-size: 0.6rem;
+        text-transform: uppercase;
+        margin-top: 2px;
+        line-height: 1.2;
+    }
+    .disabled-overview-card:hover {
+        border-color: #198754 !important;
+        background-color: #f0fdf4 !important;
+        transform: translateY(-2px);
+    }
+
+    /* Smooth Transition Classes to Prevent Layout Jerks */
+    .disabled-date-group {
+        transition: all 0.3s ease-in-out;
+        max-height: 600px;
+        opacity: 1;
+        overflow: hidden;
+    }
+    .disabled-date-group.collapsing-out {
+        max-height: 0 !important;
+        opacity: 0 !important;
+        margin-bottom: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        border: none !important;
+    }
+
+    #disabled-empty-msg {
+        transition: all 0.3s ease-in-out;
+        max-height: 150px;
+        opacity: 1;
+        overflow: hidden;
+    }
+    #disabled-empty-msg.smooth-hidden {
+        max-height: 0 !important;
+        opacity: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 0 !important;
+        border: none !important;
+    }
+
+    .disabled-filter-pill {
+        transition: all 0.3s ease-in-out;
+    }
+</style>
+
+<div class="container my-4" style="max-width: 800px; transition: opacity 0.2s ease-in-out;">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h3 class="fw-bold mb-1" style="font-family: 'Marcellus', serif; color: #1c1815;">Manage Operating Time Slots</h3>
+            <p class="text-muted small mb-0">Click any time box to instantly toggle its availability. Changes apply only to the selected date.</p>
+        </div>
+        <a href="{% url 'staff_dashboard' %}" class="btn btn-sm" style="background-color: #1c1815; color: #e6c567; border: 1px solid #c59b27;">
+            <i class="bi bi-arrow-left"></i> Back to Dashboard
+        </a>
+    </div>
+
+    <!-- 10-DAY DATE SELECTOR WITH ARROW NAVIGATION -->
+    <div class="mb-4">
+        <h6 class="fw-bold text-muted mb-2 text-uppercase" style="font-size: 0.8rem; letter-spacing: 1px;">Select Date to Manage:</h6>
+        <div class="date-scroll-wrapper">
+            <button type="button" class="scroll-arrow me-2" id="slide-left">&#10094;</button>
+            <div class="date-container" id="dateSlider">
+                {% for d in date_list %}
+                    <a href="?date={{ d|date:'Y-m-d' }}{% if disabled_filter_date %}&disabled_date={{ disabled_filter_date|date:'Y-m-d' }}{% endif %}" 
+                       class="btn {% if d == selected_date %}btn-dark fw-bold shadow-sm{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-4 flex-shrink-0 date-link"
+                       style="transition: all 0.2s ease;">
+                        {{ d|date:"D, M j" }}
+                    </a>
+                {% endfor %}
+            </div>
+            <button type="button" class="scroll-arrow ms-2" id="slide-right">&#10095;</button>
+        </div>
+    </div>
+
+    <!-- MAIN SECTION: Display Meal Groups & Time Boxes For Selected Date -->
+    {% for cat_name, slots in meal_groups.items %}
+        <div class="card shadow-sm mb-4 border-0">
+            <div class="card-header bg-white fw-bold py-3 border-bottom text-uppercase text-secondary" style="font-size: 0.85rem; letter-spacing: 0.5px;">
+                {{ cat_name }} <span class="text-muted fw-normal text-lowercase" style="font-size: 0.75rem;">(for {{ selected_date|date:"M j, Y" }})</span>
+            </div>
+            <div class="card-body bg-white">
+                {% if slots %}
+                    <div class="d-flex flex-wrap gap-2">
+                        {% for slot in slots %}
+                            <div id="slot-box-{{ slot.id }}" 
+                                 data-slot-id="{{ slot.id }}"
+                                 data-time-label="{{ slot.time_label }}"
+                                 data-meal-category="{{ slot.meal_category }}"
+                                 data-date-iso="{{ selected_date|date:'Y-m-d' }}"
+                                 data-date-formatted="{{ selected_date|date:'l, M j, Y' }}"
+                                 data-date-short="{{ selected_date|date:'D, M j' }}"
+                                 role="button"
+                                 class="btn {% if slot.is_active %}btn-outline-success bg-light text-dark fw-bold{% else %}btn-outline-secondary text-muted text-decoration-line-through bg-light opacity-50{% endif %} slot-card shadow-sm"
+                                 title="Click to toggle availability">
+                                 <span class="slot-time">{{ slot.time_label }}</span>
+                                 <span id="slot-status-{{ slot.id }}" class="slot-status {% if slot.is_active %}text-success fw-bold{% else %}text-muted{% endif %}">
+                                     {% if slot.is_active %}Available{% else %}Disabled{% endif %}
+                                 </span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-muted small mb-0 fst-italic">No upcoming time slots found for this category today.</p>
+                {% endif %}
+            </div>
+        </div>
+    {% endfor %}
+
+    <!-- SEPARATE SECTION: Disabled Time Slots Overview -->
+    <hr class="my-5" style="border-color: #cbd5e1;">
+    
+    <div class="mb-3">
+        <h4 class="fw-bold mb-1" style="font-family: 'Marcellus', serif; color: #1c1815;">Disabled Slots Overview</h4>
+        <p class="text-muted small mb-0">Tap any disabled slot box below to reactivate it instantly.</p>
+    </div>
+
+    <!-- DATE SELECTOR FOR DISABLED SLOTS -->
+    <div class="mb-4">
+        <h6 class="fw-bold text-muted mb-2 text-uppercase" style="font-size: 0.8rem; letter-spacing: 1px;">Select Date to Manage:</h6>
+        <div class="date-scroll-wrapper">
+            <button type="button" class="scroll-arrow me-2" id="disabled-slide-left">&#10094;</button>
+            <div class="date-container" id="disabledDateSlider">
+                <!-- 'All Dates' Option -->
+                <a href="?date={{ selected_date|date:'Y-m-d' }}" 
+                   class="btn {% if not disabled_filter_date %}btn-dark fw-bold shadow-sm{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-3 flex-shrink-0 all-dates-pill"
+                   style="transition: all 0.2s ease;">
+                    All Dates
+                </a>
+
+                {% for d in disabled_dates %}
+                    <a href="?date={{ selected_date|date:'Y-m-d' }}&disabled_date={{ d|date:'Y-m-d' }}" 
+                       class="btn {% if disabled_filter_date and d == disabled_filter_date %}btn-dark fw-bold shadow-sm{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-4 flex-shrink-0 disabled-filter-pill"
+                       data-date-iso="{{ d|date:'Y-m-d' }}"
+                       style="transition: all 0.2s ease;">
+                        {{ d|date:"D, M j" }}
+                    </a>
+                {% endfor %}
+            </div>
+            <button type="button" class="scroll-arrow ms-2" id="disabled-slide-right">&#10095;</button>
+        </div>
+    </div>
+
+    <!-- DISABLED SLOTS DISPLAY GRID -->
+    <div id="disabled-slots-container">
+        {% if all_disabled_slots %}
+            {% regroup all_disabled_slots by date as disabled_by_date %}
+            
+            {% for date_group in disabled_by_date %}
+                <div class="card shadow-sm border-0 mb-3 disabled-date-group" id="date-group-{{ date_group.grouper|date:'Y-m-d' }}" data-date-iso="{{ date_group.grouper|date:'Y-m-d' }}">
+                    <div class="card-header py-2 fw-bold text-dark d-flex justify-content-between align-items-center" style="background-color: #f8f9fa; font-size: 0.9rem; border-left: 4px solid #dc3545;">
+                        <span>{{ date_group.grouper|date:"l, M j, Y" }}</span>
+                        <span class="badge bg-secondary rounded-pill group-count" style="font-size: 0.7rem;">{{ date_group.list|length }} Disabled</span>
+                    </div>
+                    <div class="card-body bg-white p-3">
+                        <div class="d-flex flex-wrap gap-2 slot-container">
+                            {% for slot in date_group.list %}
+                                <div id="disabled-slot-box-{{ slot.id }}" 
+                                     data-slot-id="{{ slot.id }}"
+                                     data-time-label="{{ slot.time_label }}"
+                                     data-meal-category="{{ slot.meal_category }}"
+                                     data-date-iso="{{ slot.date|date:'Y-m-d' }}"
+                                     data-date-formatted="{{ slot.date|date:'l, M j, Y' }}"
+                                     data-date-short="{{ slot.date|date:'D, M j' }}"
+                                     role="button"
+                                     class="slot-card disabled-overview-card btn-outline-secondary bg-light text-muted opacity-75 shadow-sm" 
+                                     title="Tap to reactivate slot">
+                                    <span class="slot-time text-decoration-line-through">{{ slot.time_label }}</span>
+                                    <span class="slot-status fw-bold text-danger">{{ slot.meal_category }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <!-- Empty State Container -->
+        <div id="disabled-empty-msg" class="alert alert-light border shadow-sm text-center py-4 {% if all_disabled_slots %}smooth-hidden{% endif %}">
+            <i class="bi bi-check2-circle text-success fs-3 d-block mb-2"></i>
+            <span class="text-muted fw-bold">No disabled time slots found {% if disabled_filter_date %}for {{ disabled_filter_date|date:"M j, Y" }}{% else %}from today onwards{% endif %}.</span>
+        </div>
+    </div>
+</div>
+
+<!-- Hidden element storing base toggle URL safely -->
+<div id="toggle-url-template" data-url="{% url 'toggle_timeslot' 0 %}" style="display: none;"></div>
+
+<!-- ADVANCED AJAX & OPTIMISTIC UI SCRIPT (ZERO JERK, ZERO RELOAD) -->
+<script>
+    // Define arrow button scroll assignments function
+    function bindSliders() {
+        const mainSlider = document.getElementById('dateSlider');
+        const btnLeft = document.getElementById('slide-left');
+        const btnRight = document.getElementById('slide-right');
+        if (btnLeft && mainSlider) btnLeft.onclick = () => mainSlider.scrollBy({ left: -200, behavior: 'smooth' });
+        if (btnRight && mainSlider) btnRight.onclick = () => mainSlider.scrollBy({ left: 200, behavior: 'smooth' });
+
+        const disabledSlider = document.getElementById('disabledDateSlider');
+        const disabledBtnLeft = document.getElementById('disabled-slide-left');
+        const disabledBtnRight = document.getElementById('disabled-slide-right');
+        if (disabledBtnLeft && disabledSlider) disabledBtnLeft.onclick = () => disabledSlider.scrollBy({ left: -200, behavior: 'smooth' });
+        if (disabledBtnRight && disabledSlider) disabledBtnRight.onclick = () => disabledSlider.scrollBy({ left: 200, behavior: 'smooth' });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        
+        // 1. Initialize horizontal scroll sliders
+        bindSliders();
+
+        // 2. Global Event Listener for Clicks (AJAX Navigation & Timeslot Toggles)
+        document.addEventListener('click', async function(e) {
+            
+            // --- A. SEAMLESS AJAX NAVIGATION (Prevents Page Reload Jerks) ---
+            const navLink = e.target.closest('a.date-link, a.disabled-filter-pill, a.all-dates-pill');
+            if (navLink) {
+                e.preventDefault(); // Stop the jerky page reload entirely
+                const targetUrl = navLink.href;
+                const container = document.querySelector('.container.my-4');
+                
+                // Remember horizontal scroll positions so you don't lose your place
+                const mainSlider = document.getElementById('dateSlider');
+                const disabledSlider = document.getElementById('disabledDateSlider');
+                const mainScroll = mainSlider ? mainSlider.scrollLeft : 0;
+                const disabledScroll = disabledSlider ? disabledSlider.scrollLeft : 0;
+
+                // Smooth visual fade transition
+                container.style.opacity = '0.4';
+
+                try {
+                    const response = await fetch(targetUrl);
+                    const html = await response.text();
+                    
+                    // Parse the new HTML in the background
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(html, 'text/html');
+                    const newContainer = doc.querySelector('.container.my-4');
+                    
+                    if (newContainer) {
+                        // Swap out the content
+                        container.innerHTML = newContainer.innerHTML;
+                        
+                        // Update the browser URL without reloading
+                        history.pushState(null, '', targetUrl);
+                        
+                        // Reattach slider arrow clicks
+                        bindSliders();
+
+                        // Restore horizontal scroll positions flawlessly
+                        const newMainSlider = document.getElementById('dateSlider');
+                        const newDisabledSlider = document.getElementById('disabledDateSlider');
+                        if (newMainSlider) newMainSlider.scrollLeft = mainScroll;
+                        if (newDisabledSlider) newDisabledSlider.scrollLeft = disabledScroll;
+                    } else {
+                        window.location.href = targetUrl; // Safe fallback
+                    }
+                } catch (error) {
+                    window.location.href = targetUrl; // Safe fallback on error
+                } finally {
+                    container.style.opacity = '1'; // Fade back in
+                }
+                return;
+            }
+
+            // --- B. OPTIMISTIC UI TIME SLOT TOGGLING ---
+            const card = e.target.closest('.slot-card');
+            if (card) {
+                const slotId = card.getAttribute('data-slot-id');
+                if (!slotId) return;
+
+                const timeLabel = card.getAttribute('data-time-label');
+                const mealCategory = card.getAttribute('data-meal-category');
+                const dateIso = card.getAttribute('data-date-iso');
+                const dateFormatted = card.getAttribute('data-date-formatted');
+                const dateShort = card.getAttribute('data-date-short');
+
+                const isFromBottom = card.classList.contains('disabled-overview-card');
+
+                const mainBox = document.getElementById(`slot-box-${slotId}`);
+                const mainStatusSpan = document.getElementById(`slot-status-${slotId}`);
+                const disabledBox = document.getElementById(`disabled-slot-box-${slotId}`);
+
+                let isCurrentlyActive = true;
+                if (isFromBottom) {
+                    isCurrentlyActive = false;
+                } else if (mainBox) {
+                    isCurrentlyActive = mainBox.classList.contains('btn-outline-success');
+                }
+
+                const willBeActive = !isCurrentlyActive;
+
+                // --- INSTANT VISUAL UPDATE ---
+                if (willBeActive) {
+                    if (mainBox && mainStatusSpan) {
+                        mainBox.className = "btn btn-outline-success bg-light text-dark fw-bold slot-card shadow-sm";
+                        mainStatusSpan.className = "slot-status text-success fw-bold";
+                        mainStatusSpan.innerText = "Available";
+                    }
+
+                    if (disabledBox) {
+                        const dateGroupCard = disabledBox.closest('.disabled-date-group');
+                        disabledBox.remove();
+                        if (dateGroupCard) {
+                            updateDateGroupCount(dateGroupCard);
+                        } else {
+                            checkEmptyDisabledState();
+                        }
+                    }
+                } else {
+                    if (mainBox && mainStatusSpan) {
+                        mainBox.className = "btn btn-outline-secondary text-muted text-decoration-line-through bg-light opacity-50 slot-card shadow-sm";
+                        mainStatusSpan.className = "slot-status text-muted";
+                        mainStatusSpan.innerText = "Disabled";
+                    }
+
+                    if (!document.getElementById(`disabled-slot-box-${slotId}`)) {
+                        let dateGroupCard = document.getElementById(`date-group-${dateIso}`);
+                        const emptyMsg = document.getElementById('disabled-empty-msg');
+                        
+                        if (!dateGroupCard) {
+                            const groupHTML = `
+                            <div class="card shadow-sm border-0 mb-3 disabled-date-group" id="date-group-${dateIso}" data-date-iso="${dateIso}" style="opacity: 0; max-height: 0px;">
+                                <div class="card-header py-2 fw-bold text-dark d-flex justify-content-between align-items-center" style="background-color: #f8f9fa; font-size: 0.9rem; border-left: 4px solid #dc3545;">
+                                    <span>${dateFormatted}</span>
+                                    <span class="badge bg-secondary rounded-pill group-count" style="font-size: 0.7rem;">0 Disabled</span>
+                                </div>
+                                <div class="card-body bg-white p-3">
+                                    <div class="d-flex flex-wrap gap-2 slot-container"></div>
+                                </div>
+                            </div>
+                            `;
+                            emptyMsg.insertAdjacentHTML('beforebegin', groupHTML);
+                            dateGroupCard = document.getElementById(`date-group-${dateIso}`);
+                            
+                            setTimeout(() => {
+                                dateGroupCard.style.opacity = "1";
+                                dateGroupCard.style.maxHeight = "500px";
+                            }, 10);
+                        }
+
+                        const slotContainer = dateGroupCard.querySelector('.slot-container');
+                        const newSlotHTML = `
+                        <div id="disabled-slot-box-${slotId}" 
+                             data-slot-id="${slotId}"
+                             data-time-label="${timeLabel}"
+                             data-meal-category="${mealCategory}"
+                             data-date-iso="${dateIso}"
+                             data-date-formatted="${dateFormatted}"
+                             data-date-short="${dateShort}"
+                             role="button"
+                             class="slot-card disabled-overview-card btn-outline-secondary bg-light text-muted opacity-75 shadow-sm" 
+                             title="Tap to reactivate slot">
+                            <span class="slot-time text-decoration-line-through">${timeLabel}</span>
+                            <span class="slot-status fw-bold text-danger">${mealCategory}</span>
+                        </div>
+                        `;
+                        
+                        slotContainer.insertAdjacentHTML('beforeend', newSlotHTML);
+                        
+                        const allSlots = Array.from(slotContainer.children);
+                        allSlots.sort((a, b) => parseInt(a.dataset.slotId) - parseInt(b.dataset.slotId));
+                        allSlots.forEach(el => slotContainer.appendChild(el));
+
+                        updateDateGroupCount(dateGroupCard);
+                        ensureDisabledDatePill(dateIso, dateShort);
+                        checkEmptyDisabledState();
+                    }
+                }
+
+                // --- BACKGROUND SERVER SYNC ---
+                const urlTemplate = document.getElementById('toggle-url-template').getAttribute('data-url');
+                const url = urlTemplate.replace('0', slotId);
+                fetch(url, {
+                    method: 'GET',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        console.error('Server sync failed');
+                    }
+                })
+                .catch(error => console.error('Error updating timeslot:', error));
+            }
+        });
+        
+        // --- C. HELPER FUNCTIONS ---
+        function updateDateGroupCount(groupCard) {
+            const count = groupCard.querySelectorAll('.disabled-overview-card').length;
+            const badge = groupCard.querySelector('.group-count');
+            const dateIso = groupCard.getAttribute('data-date-iso');
+            
+            if (badge) badge.innerText = `${count} Disabled`;
+            if (count === 0) {
+                groupCard.classList.add('collapsing-out');
+                setTimeout(() => {
+                    groupCard.remove();
+                    removeDisabledDatePillIfEmpty(dateIso);
+                    checkEmptyDisabledState();
+                }, 300);
+            }
+        }
+
+        function checkEmptyDisabledState() {
+            const totalRemaining = document.querySelectorAll('.disabled-overview-card').length;
+            const emptyMsg = document.getElementById('disabled-empty-msg');
+            if (!emptyMsg) return;
+            if (totalRemaining === 0) {
+                emptyMsg.classList.remove('smooth-hidden');
+            } else {
+                emptyMsg.classList.add('smooth-hidden');
+            }
+        }
+
+        function ensureDisabledDatePill(dateIso, dateShort) {
+            const slider = document.getElementById('disabledDateSlider');
+            if (!slider) return;
+
+            let pill = slider.querySelector(`a[data-date-iso="${dateIso}"]`);
+            if (!pill) {
+                // Ensure URL parameters stay consistent based on current window state
+                const params = new URLSearchParams(window.location.search);
+                const mainDate = params.get('date') || '';
+                const newHref = `?${mainDate ? 'date=' + mainDate + '&' : ''}disabled_date=${dateIso}`;
+                
+                pill = document.createElement('a');
+                pill.href = newHref;
+                pill.className = "btn btn-outline-secondary bg-white rounded-pill px-4 flex-shrink-0 disabled-filter-pill";
+                pill.style.opacity = "0";
+                pill.setAttribute('data-date-iso', dateIso);
+                pill.innerText = dateShort;
+
+                slider.appendChild(pill);
+                setTimeout(() => { pill.style.opacity = "1"; }, 10);
+            }
+        }
+
+        function removeDisabledDatePillIfEmpty(dateIso) {
+            const slider = document.getElementById('disabledDateSlider');
+            if (!slider) return;
+
+            const groupCard = document.getElementById(`date-group-${dateIso}`);
+            if (!groupCard) {
+                const pill = slider.querySelector(`a[data-date-iso="${dateIso}"]`);
+                if (pill) {
+                    pill.style.opacity = "0";
+                    setTimeout(() => pill.remove(), 300);
+                }
+            }
+        }
+    });
+
+    // Handle Browser 'Back' button correctly to sync with AJAX navigation
+    window.addEventListener('popstate', async function() {
+        const targetUrl = window.location.href;
+        const container = document.querySelector('.container.my-4');
+        container.style.opacity = '0.4';
+        try {
+            const response = await fetch(targetUrl);
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const newContainer = doc.querySelector('.container.my-4');
+            if (newContainer) {
+                container.innerHTML = newContainer.innerHTML;
+                bindSliders();
+            } else {
+                window.location.reload();
+            }
+        } catch (error) {
+            window.location.reload();
+        } finally {
+            container.style.opacity = '1';
+        }
+    });
+</script>
+{% endblock %}

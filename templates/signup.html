@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<style>
+    /* Full-width edge-to-edge background wrapper using local signup.jpg image */
+    .signup-hero-section {
+        background: linear-gradient(rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0.5)), 
+                    url("{% static 'images/signup.jpg' %}") center/cover no-repeat;
+        width: 100vw;
+        position: relative;
+        left: 50%;
+        right: 50%;
+        margin-left: -50vw;
+        margin-right: -50vw;
+        margin-top: -1.5rem;
+        margin-bottom: -3rem;
+        min-height: calc(100vh - 100px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2.5rem 1rem;
+    }
+    .signup-card {
+        border: 1px solid rgba(212, 175, 55, 0.5) !important;
+        border-radius: 16px !important;
+        background: rgba(28, 24, 21, 0.85) !important;
+        backdrop-filter: blur(12px);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+        overflow: hidden;
+        width: 100%;
+        max-width: 520px;
+        color: #ffffff;
+    }
+    .signup-card label {
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1.5px;
+        color: #e6c567;
+    }
+    .signup-card input, 
+    .signup-card select, 
+    .signup-card textarea {
+        border-radius: 8px;
+        border: 1px solid rgba(212, 175, 55, 0.3);
+        background-color: rgba(20, 18, 16, 0.9);
+        color: #ffffff;
+        padding: 0.65rem 1rem;
+        font-size: 0.95rem;
+        transition: all 0.2s ease-in-out;
+    }
+    .signup-card input:focus, 
+    .signup-card select:focus, 
+    .signup-card textarea:focus {
+        border-color: #d4af37;
+        box-shadow: 0 0 0 0.25rem rgba(212, 175, 55, 0.25);
+        background-color: rgba(26, 24, 21, 0.95);
+        color: #ffffff;
+        outline: none;
+    }
+    .signup-card .form-text, 
+    .signup-card .text-muted {
+        color: #adb5bd !important;
+    }
+</style>
+
+<div class="signup-hero-section">
+    <div class="signup-card p-4 p-md-5 my-3">
+        <div class="text-center mb-4">
+            <span class="text-uppercase small fw-bold text-warning" style="letter-spacing: 2px;">Join Us</span>
+            <h2 class="fw-bold mt-1 mb-2 text-white" style="font-family: 'Marcellus', serif;">Create an Account</h2>
+            <p class="text-light small opacity-75">Join The Malabar Chronicle for heritage dining & stays</p>
+            <div class="mx-auto mt-2" style="width: 40px; height: 2px; background-color: #d4af37;"></div>
+        </div>
+
+        <form method="post" novalidate>
+            {% csrf_token %}
+            
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger py-2 small bg-dark text-danger border border-danger" role="alert">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            {% for field in form %}
+                <div class="mb-3 text-start">
+                    <label for="{{ field.id_for_label }}" class="form-label fw-semibold small">{{ field.label }}</label>
+                    
+                    {{ field }}
+
+                    {% if field.help_text %}
+                        <div class="form-text" style="font-size: 0.75rem;">{{ field.help_text|safe }}</div>
+                    {% endif %}
+                    
+                    {% for error in field.errors %}
+                        <div class="text-danger small mt-1" style="color: #ff6b6b !important;">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+
+            <button type="submit" class="btn btn-warning w-100 fw-bold py-2.5 mt-3 shadow-sm" style="color: #1a1a1a; letter-spacing: 0.5px; border-radius: 8px;">Register Account</button>
+        </form>
+
+        <div class="text-center mt-4 pt-3 border-top border-secondary">
+            <p class="small text-light opacity-75 mb-0">Already have an account? <a href="{% url 'login' %}" class="text-decoration-none fw-bold text-warning">Login here</a></p>
+        </div>
+    </div>
+</div>
+
+{# Quick script to ensure all rendered form fields have the Bootstrap form-control class #}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        const formFields = document.querySelectorAll("input, select, textarea");
+        formFields.forEach(field => {
+            if (!field.classList.contains('form-control') && !field.classList.contains('form-check-input')) {
+                field.classList.add('form-control');
+            }
+        });
+    });
+</script>
+{% endblock %}
