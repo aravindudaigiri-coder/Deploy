@@ -121,10 +121,36 @@ class Booking(models.Model):
         on_delete=models.CASCADE
     )
 
-    # SET_NULL ensures deleting a table will NOT delete the booking history
+    # Current table relationship.
+    # SET_NULL means the booking itself survives if the table is removed.
     table = models.ForeignKey(
         Table,
         on_delete=models.SET_NULL,
+        null=True,
+        blank=True
+    )
+
+    # ---------------------------------------------------------
+    # HISTORICAL TABLE SNAPSHOT
+    # ---------------------------------------------------------
+    # These fields permanently store the table information that
+    # existed when the booking was created.
+    #
+    # This protects booking history if a staff member later
+    # deletes a table or an entire table category.
+    table_name_snapshot = models.CharField(
+        max_length=50,
+        blank=True,
+        default=''
+    )
+
+    table_section_snapshot = models.CharField(
+        max_length=20,
+        blank=True,
+        default=''
+    )
+
+    table_capacity_snapshot = models.IntegerField(
         null=True,
         blank=True
     )
@@ -139,8 +165,72 @@ class Booking(models.Model):
     )
     special_requests = models.TextField(blank=True, null=True)
 
+    def save(self, *args, **kwargs):
+        """
+        Save a permanent snapshot of the selected table.
+
+        Once a booking has been created, these snapshot values
+        are kept even if the actual Table or TableCategory is
+        later deleted.
+        """
+
+        # Only fill the snapshot when it has not already been saved.
+        # This prevents later table-management changes from
+        # changing historical booking information.
+        if self.table and not self.table_name_snapshot:
+            self.table_name_snapshot = self.table.name
+
+            if self.table.category:
+                self.table_section_snapshot = self.table.category.section
+                self.table_capacity_snapshot = self.table.category.capacity
+
+        super().save(*args, **kwargs)
+
+    @property
+    def booked_table_name(self):
+        """
+        Return the original booked table name.
+
+        The snapshot is preferred because it represents the
+        historical booking. The live table is only used as a
+        fallback for older bookings that do not yet have a snapshot.
+        """
+        if self.table_name_snapshot:
+            return self.table_name_snapshot
+
+        if self.table:
+            return self.table.name
+
+        return "Deleted Table"
+
+    @property
+    def booked_table_section(self):
+        """
+        Return the original section of the booked table.
+        """
+        if self.table_section_snapshot:
+            return self.table_section_snapshot
+
+        if self.table and self.table.category:
+            return self.table.category.section
+
+        return ""
+
+    @property
+    def booked_table_capacity(self):
+        """
+        Return the original capacity of the booked table.
+        """
+        if self.table_capacity_snapshot is not None:
+            return self.table_capacity_snapshot
+
+        if self.table and self.table.category:
+            return self.table.category.capacity
+
+        return None
+
     def __str__(self):
-        table_name = self.table.name if self.table else "Deleted Table"
+        table_name = self.booked_table_name
         return f"{self.customer.username} - {table_name} on {self.booking_date}"
 
 
