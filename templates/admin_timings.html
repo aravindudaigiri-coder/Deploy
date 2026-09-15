@@ -102,6 +102,29 @@
     .disabled-filter-pill {
         transition: all 0.3s ease-in-out;
     }
+
+    /* Day-level operating status */
+    .day-status-card {
+        border: 1px solid #e6c567;
+        background: linear-gradient(135deg, #1c1815, #2b241d);
+        color: #fff;
+        border-radius: 12px;
+    }
+
+    .day-status-card.closed {
+        border-color: #dc3545;
+        background: linear-gradient(135deg, #2b1618, #3a1f21);
+    }
+
+    .day-status-badge {
+        font-size: 0.72rem;
+        letter-spacing: 0.7px;
+        text-transform: uppercase;
+    }
+
+    .day-toggle-btn {
+        min-width: 175px;
+    }
 </style>
 
 <div class="container my-4" style="max-width: 800px; transition: opacity 0.2s ease-in-out;">
@@ -125,11 +148,47 @@
                     <a href="?date={{ d|date:'Y-m-d' }}{% if disabled_filter_date %}&disabled_date={{ disabled_filter_date|date:'Y-m-d' }}{% endif %}" 
                        class="btn {% if d == selected_date %}btn-dark fw-bold shadow-sm{% else %}btn-outline-secondary bg-white{% endif %} rounded-pill px-4 flex-shrink-0 date-link"
                        style="transition: all 0.2s ease;">
-                        {{ d|date:"D, M j" }}
+                        {{ d|date:"D, M j" }}{% if d in day_off_dates %} · Closed{% endif %}
                     </a>
                 {% endfor %}
             </div>
             <button type="button" class="scroll-arrow ms-2" id="slide-right">&#10095;</button>
+        </div>
+    </div>
+
+    <!-- DAY-LEVEL OPEN / CLOSE CONTROL -->
+    <div class="day-status-card {% if is_day_off %}closed{% endif %} shadow-sm p-3 mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+            <div>
+                <div class="day-status-badge fw-bold mb-1" style="color: #e6c567;">
+                    {{ selected_date|date:"l, M j, Y" }}
+                </div>
+
+                {% if is_day_off %}
+                    <div class="fw-bold fs-5">This day is closed</div>
+                    <div class="small text-white-50">
+                        All time slots for this day are currently disabled.
+                    </div>
+                {% else %}
+                    <div class="fw-bold fs-5">This day is open</div>
+                    <div class="small text-white-50">
+                        Use the button to close the entire day at once.
+                    </div>
+                {% endif %}
+            </div>
+
+            <button
+                type="button"
+                id="day-off-toggle-btn"
+                class="btn {% if is_day_off %}btn-success{% else %}btn-outline-warning{% endif %} fw-bold day-toggle-btn shadow-sm"
+                data-date="{{ selected_date|date:'Y-m-d' }}"
+            >
+                {% if is_day_off %}
+                    <i class="bi bi-unlock-fill me-1"></i> Reopen Entire Day
+                {% else %}
+                    <i class="bi bi-calendar-x-fill me-1"></i> Close Entire Day
+                {% endif %}
+            </button>
         </div>
     </div>
 
@@ -245,6 +304,7 @@
 
 <!-- Hidden element storing base toggle URL safely -->
 <div id="toggle-url-template" data-url="{% url 'toggle_timeslot' 0 %}" style="display: none;"></div>
+<div id="day-off-url-template" data-url="{% url 'toggle_day_off' '0000-00-00' %}" style="display: none;"></div>
 
 <!-- ADVANCED AJAX & OPTIMISTIC UI SCRIPT (ZERO JERK, ZERO RELOAD) -->
 <script>
@@ -322,7 +382,63 @@
                 return;
             }
 
-            // --- B. OPTIMISTIC UI TIME SLOT TOGGLING ---
+            // --- B. DAY-LEVEL OPEN / CLOSE ---
+            const dayToggleButton = e.target.closest('#day-off-toggle-btn');
+
+            if (dayToggleButton) {
+                e.preventDefault();
+
+                if (dayToggleButton.dataset.busy === 'true') return;
+
+                const dateIso = dayToggleButton.getAttribute('data-date');
+                const urlTemplateElement = document.getElementById('day-off-url-template');
+
+                if (!dateIso || !urlTemplateElement) return;
+
+                const isCurrentlyClosed = {{ is_day_off|yesno:"true,false" }};
+                const actionText = isCurrentlyClosed
+                    ? 'reopen this entire day'
+                    : 'close this entire day';
+
+                if (!window.confirm(`Are you sure you want to ${actionText}?`)) {
+                    return;
+                }
+
+                dayToggleButton.dataset.busy = 'true';
+                dayToggleButton.disabled = true;
+
+                const urlTemplate = urlTemplateElement.getAttribute('data-url');
+                const url = urlTemplate.replace('0000-00-00', dateIso);
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+
+                    const data = await response.json();
+
+                    if (data.success) {
+                        const currentUrl = new URL(window.location.href);
+                        currentUrl.searchParams.set('date', dateIso);
+                        currentUrl.searchParams.delete('disabled_date');
+                        window.location.href = currentUrl.toString();
+                    } else {
+                        window.alert(data.error || 'Unable to update the day status.');
+                        dayToggleButton.dataset.busy = 'false';
+                        dayToggleButton.disabled = false;
+                    }
+                } catch (error) {
+                    console.error('Error updating day status:', error);
+                    window.alert('Unable to update the day status. Please try again.');
+                    dayToggleButton.dataset.busy = 'false';
+                    dayToggleButton.disabled = false;
+                }
+
+                return;
+            }
+
+            // --- C. OPTIMISTIC UI TIME SLOT TOGGLING ---
             const card = e.target.closest('.slot-card');
             if (card) {
                 const slotId = card.getAttribute('data-slot-id');
@@ -335,6 +451,13 @@
                 const dateShort = card.getAttribute('data-date-short');
 
                 const isFromBottom = card.classList.contains('disabled-overview-card');
+
+                const selectedDayIsClosed = {{ is_day_off|yesno:"true,false" }};
+                const cardDateIso = card.getAttribute('data-date-iso');
+
+                if (selectedDayIsClosed && cardDateIso === '{{ selected_date|date:"Y-m-d" }}') {
+                    return;
+                }
 
                 const mainBox = document.getElementById(`slot-box-${slotId}`);
                 const mainStatusSpan = document.getElementById(`slot-status-${slotId}`);

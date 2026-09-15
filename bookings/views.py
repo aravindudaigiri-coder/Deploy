@@ -5,7 +5,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from .forms import BookingForm, SignUpForm
-from .models import Booking, Notification, TableCategory, Table, TimeSlot
+from .models import Booking, Notification, TableCategory, Table, TimeSlot, DayOff
 
 def home(request):
     return render(request, 'home.html')
@@ -66,8 +66,25 @@ def book_table(request):
 
     if request.method == 'POST':
         form = BookingForm(request.POST)
+
+        # --- DAY OFF VALIDATION ---
+        # Prevent bookings even if the customer bypasses the normal
+        # customer-side interface.
         if form.is_valid():
             booking = form.save(commit=False)
+
+            if DayOff.objects.filter(date=booking.booking_date).exists():
+                form.add_error(
+                    'booking_date',
+                    'We are closed for the selected day. Please select another date.'
+                )
+                return render(request, 'book_table.html', {
+                    'form': form,
+                    'is_today_closed': is_today_closed,
+                    'selected_date': selected_date,
+                    'tomorrow_date': tomorrow_date,
+                    'booking_success': False,
+                })
             booking.customer = request.user
             
             # --- PAST TIME SLOT VALIDATION FOR TODAY ---
@@ -154,7 +171,14 @@ def book_table(request):
                 message=f"Your booking for {booking.table} on {booking.booking_date} at {booking.time_slot} has been automatically Confirmed!"
             )
             
-            return redirect('my_bookings')
+            return render(request, 'book_table.html', {
+                'form': form,
+                'is_today_closed': is_today_closed,
+                'selected_date': selected_date,
+                'tomorrow_date': tomorrow_date,
+                'booking_success': True,
+                'booking': booking,
+            })
     else:
         form = BookingForm(initial={'booking_date': selected_date})
         
@@ -408,13 +432,13 @@ def delete_table(request, table_id):
 def admin_timings_view(request):
     if getattr(request.user, 'role', None) not in ['staff', 'admin'] and not request.user.is_superuser:
         return redirect('home')
-        
+
     date_str = request.GET.get('date')
-    
+
     local_now = datetime.now()
     today = local_now.date()
     current_time = local_now.time()
-    
+
     if date_str:
         try:
             selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
@@ -424,7 +448,7 @@ def admin_timings_view(request):
         selected_date = today
 
     date_list = [(today + timedelta(days=i)) for i in range(10)]
-        
+
     default_timings = {
         'Breakfast': ['08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM'],
         'Lunch': ['12:00 PM', '12:30 PM', '01:00 PM', '01:30 PM', '02:00 PM', '02:30 PM', '03:00 PM'],
@@ -432,28 +456,36 @@ def admin_timings_view(request):
         'Dinner': ['07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM', '09:00 PM', '09:30 PM', '10:00 PM']
     }
 
+    # Check whether the selected date is a whole-day closure.
+    is_day_off = DayOff.objects.filter(date=selected_date).exists()
+
+    # Past slots for today should continue to be removed as before.
     if selected_date == today:
         for slot in TimeSlot.objects.filter(date=selected_date):
             slot_time = parse_slot_time(slot.time_label)
             if slot_time and slot_time < current_time:
                 slot.delete()
 
-    for cat, times in default_timings.items():
-        for t in times:
-            if selected_date == today:
-                slot_time = parse_slot_time(t)
-                if slot_time and slot_time < current_time:
-                    continue
+    # Only create missing default slots when the day is OPEN.
+    # A Day Off must never cause slots to be recreated or reactivated.
+    if not is_day_off:
+        for cat, times in default_timings.items():
+            for t in times:
+                if selected_date == today:
+                    slot_time = parse_slot_time(t)
+                    if slot_time and slot_time < current_time:
+                        continue
 
-            TimeSlot.objects.get_or_create(
-                date=selected_date,
-                meal_category=cat, 
-                time_label=t, 
-                defaults={'is_active': True}
-            )
+                TimeSlot.objects.get_or_create(
+                    date=selected_date,
+                    meal_category=cat,
+                    time_label=t,
+                    defaults={'is_active': True}
+                )
 
     time_slots = TimeSlot.objects.filter(date=selected_date).order_by('id')
     valid_slot_ids = []
+
     for slot in time_slots:
         if selected_date == today:
             slot_time = parse_slot_time(slot.time_label)
@@ -461,8 +493,18 @@ def admin_timings_view(request):
                 slot.delete()
                 continue
         valid_slot_ids.append(slot.id)
-        
+
     filtered_time_slots = time_slots.filter(id__in=valid_slot_ids)
+
+    # For a Day Off, keep the existing slot cards visible but make sure
+    # they remain disabled. This lets staff see the day's normal slots
+    # while the day-level status clearly controls the whole day.
+    if is_day_off:
+        TimeSlot.objects.filter(date=selected_date).update(is_active=False)
+        filtered_time_slots = TimeSlot.objects.filter(
+            date=selected_date,
+            id__in=valid_slot_ids
+        ).order_by('id')
 
     meal_groups = {
         'Breakfast': filtered_time_slots.filter(meal_category='Breakfast'),
@@ -471,25 +513,45 @@ def admin_timings_view(request):
         'Dinner': filtered_time_slots.filter(meal_category='Dinner'),
     }
 
+    # Individual disabled-slot dates remain available for the existing
+    # disabled-slots overview. Day Off dates are also included here.
     disabled_dates = TimeSlot.objects.filter(
-        is_active=False, 
+        is_active=False,
         date__gte=today
     ).values_list('date', flat=True).distinct().order_by('date')
 
     disabled_date_str = request.GET.get('disabled_date')
     disabled_filter_date = None
+
     if disabled_date_str:
         try:
-            disabled_filter_date = datetime.strptime(disabled_date_str, '%Y-%m-%d').date()
+            disabled_filter_date = datetime.strptime(
+                disabled_date_str,
+                '%Y-%m-%d'
+            ).date()
         except ValueError:
             disabled_filter_date = None
 
     if disabled_filter_date:
-        all_disabled_slots = TimeSlot.objects.filter(is_active=False, date=disabled_filter_date).order_by('date', 'id')
+        all_disabled_slots = TimeSlot.objects.filter(
+            is_active=False,
+            date=disabled_filter_date
+        ).order_by('date', 'id')
     else:
-        all_disabled_slots = TimeSlot.objects.filter(is_active=False, date__gte=today).order_by('date', 'id')
+        all_disabled_slots = TimeSlot.objects.filter(
+            is_active=False,
+            date__gte=today
+        ).order_by('date', 'id')
 
     disabled_slots_selected_date = time_slots.filter(is_active=False)
+
+    # All Day Off dates for the management date range.
+    day_off_dates = set(
+        DayOff.objects.filter(
+            date__gte=today,
+            date__lte=today + timedelta(days=9)
+        ).values_list('date', flat=True)
+    )
 
     return render(request, 'admin_timings.html', {
         'meal_groups': meal_groups,
@@ -499,7 +561,61 @@ def admin_timings_view(request):
         'all_disabled_slots': all_disabled_slots,
         'disabled_slots_selected_date': disabled_slots_selected_date,
         'disabled_filter_date': disabled_filter_date,
+        'is_day_off': is_day_off,
+        'day_off_dates': day_off_dates,
     })
+
+
+@login_required
+def toggle_day_off(request, date_str):
+    if getattr(request.user, 'role', None) not in ['staff', 'admin'] and not request.user.is_superuser:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'error': 'Unauthorized'}, status=403)
+        return redirect('home')
+
+    try:
+        selected_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+    except ValueError:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({
+                'error': 'Invalid date.'
+            }, status=400)
+        return redirect('admin_timings')
+
+    day_off = DayOff.objects.filter(date=selected_date).first()
+
+    if day_off:
+        # Reopen the entire day.
+        day_off.delete()
+
+        TimeSlot.objects.filter(
+            date=selected_date
+        ).update(is_active=True)
+
+        is_day_off = False
+        message = 'The day has been reopened. All time slots are active.'
+    else:
+        # Close the entire day.
+        DayOff.objects.create(date=selected_date)
+
+        TimeSlot.objects.filter(
+            date=selected_date
+        ).update(is_active=False)
+
+        is_day_off = True
+        message = 'The day has been closed. All time slots are disabled.'
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({
+            'success': True,
+            'is_day_off': is_day_off,
+            'date': selected_date.strftime('%Y-%m-%d'),
+            'date_formatted': selected_date.strftime('%A, %b %d, %Y'),
+            'message': message
+        })
+
+    return redirect(f"{reverse('admin_timings')}?date={selected_date}")
+
 
 @login_required
 def toggle_timeslot(request, slot_id):
