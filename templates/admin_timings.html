@@ -125,6 +125,17 @@
     .day-toggle-btn {
         min-width: 175px;
     }
+
+    /* Time slots on a Day Off are visible but never clickable. */
+    .day-off-slot {
+        cursor: not-allowed !important;
+        pointer-events: none;
+        opacity: 0.5 !important;
+    }
+
+    .day-off-slot:hover {
+        transform: none !important;
+    }
 </style>
 
 <div class="container my-4" style="max-width: 800px; transition: opacity 0.2s ease-in-out;">
@@ -209,9 +220,10 @@
                                  data-date-iso="{{ selected_date|date:'Y-m-d' }}"
                                  data-date-formatted="{{ selected_date|date:'l, M j, Y' }}"
                                  data-date-short="{{ selected_date|date:'D, M j' }}"
+                                 data-day-off="{% if is_day_off %}true{% else %}false{% endif %}"
                                  role="button"
-                                 class="btn {% if slot.is_active %}btn-outline-success bg-light text-dark fw-bold{% else %}btn-outline-secondary text-muted text-decoration-line-through bg-light opacity-50{% endif %} slot-card shadow-sm"
-                                 title="Click to toggle availability">
+                                 class="btn {% if slot.is_active %}btn-outline-success bg-light text-dark fw-bold{% else %}btn-outline-secondary text-muted text-decoration-line-through bg-light opacity-50{% endif %} slot-card {% if is_day_off %}day-off-slot{% endif %} shadow-sm"
+                                 title="{% if is_day_off %}This day is closed. Reopen the day to change time slots.{% else %}Click to toggle availability{% endif %}">
                                  <span class="slot-time">{{ slot.time_label }}</span>
                                  <span id="slot-status-{{ slot.id }}" class="slot-status {% if slot.is_active %}text-success fw-bold{% else %}text-muted{% endif %}">
                                      {% if slot.is_active %}Available{% else %}Disabled{% endif %}
@@ -281,9 +293,10 @@
                                      data-date-iso="{{ slot.date|date:'Y-m-d' }}"
                                      data-date-formatted="{{ slot.date|date:'l, M j, Y' }}"
                                      data-date-short="{{ slot.date|date:'D, M j' }}"
+                                     data-day-off="{% if slot.date in day_off_dates %}true{% else %}false{% endif %}"
                                      role="button"
-                                     class="slot-card disabled-overview-card btn-outline-secondary bg-light text-muted opacity-75 shadow-sm" 
-                                     title="Tap to reactivate slot">
+                                     class="slot-card disabled-overview-card {% if slot.date in day_off_dates %}day-off-slot{% endif %} btn-outline-secondary bg-light text-muted opacity-75 shadow-sm" 
+                                     title="{% if slot.date in day_off_dates %}This day is closed. Reopen the day to reactivate slots.{% else %}Tap to reactivate slot{% endif %}">
                                     <span class="slot-time text-decoration-line-through">{{ slot.time_label }}</span>
                                     <span class="slot-status fw-bold text-danger">{{ slot.meal_category }}</span>
                                 </div>
@@ -452,10 +465,12 @@
 
                 const isFromBottom = card.classList.contains('disabled-overview-card');
 
-                const selectedDayIsClosed = {{ is_day_off|yesno:"true,false" }};
                 const cardDateIso = card.getAttribute('data-date-iso');
+                const cardIsDayOff = card.getAttribute('data-day-off') === 'true';
 
-                if (selectedDayIsClosed && cardDateIso === '{{ selected_date|date:"Y-m-d" }}') {
+                // Holiday slots are never allowed to toggle, even when the
+                // Disabled Slots Overview is showing several different dates.
+                if (cardIsDayOff) {
                     return;
                 }
 
@@ -530,6 +545,7 @@
                              data-date-iso="${dateIso}"
                              data-date-formatted="${dateFormatted}"
                              data-date-short="${dateShort}"
+                             data-day-off="false"
                              role="button"
                              class="slot-card disabled-overview-card btn-outline-secondary bg-light text-muted opacity-75 shadow-sm" 
                              title="Tap to reactivate slot">

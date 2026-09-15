@@ -625,6 +625,23 @@ def toggle_timeslot(request, slot_id):
         return redirect('home')
         
     slot = get_object_or_404(TimeSlot, id=slot_id)
+
+    # A Day Off overrides individual time-slot toggling.
+    # Slots on a holiday must remain disabled until the whole day is reopened.
+    if DayOff.objects.filter(date=slot.date).exists():
+        message = 'This day is closed. Reopen the day before changing individual time slots.'
+
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({
+                'error': message,
+                'success': False,
+                'is_day_off': True,
+                'slot_id': slot.id,
+                'date': slot.date.strftime('%Y-%m-%d')
+            }, status=400)
+
+        return redirect(f"{reverse('admin_timings')}?date={slot.date}")
+
     slot.is_active = not slot.is_active
     slot.save()
     
